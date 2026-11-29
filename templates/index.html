@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Holo History</title><link rel="icon" href="{{url_for('static',filename='favicon.ico')}}" sizes="any"><link rel="icon" type="image/png" sizes="64x64" href="{{url_for('static',filename='favicon-64.png')}}"><link rel="apple-touch-icon" sizes="180x180" href="{{url_for('static',filename='apple-touch-icon.png')}}"><link rel="stylesheet" href="{{url_for('static',filename='style.css')}}"></head>
 <body>
-<header class="topbar"><a class="brand" href="{{url_for('index')}}"><span class="brand-mark">H</span><span>Holo History</span></a><form method="get" class="date-search"><input type="hidden" name="channel" value="{{active_channel}}"><input type="date" name="date" value="{{selected}}"><button>Explore date</button></form><form action="{{url_for('sync_now')}}" method="post"><button class="ghost">Sync all</button></form></header>
+<header class="topbar"><a class="brand" href="{{url_for('index')}}"><span class="brand-mark">H</span><span>Holo History</span></a><form method="get" class="date-search"><input type="hidden" name="channel" value="{{active_channel}}"><input type="hidden" name="tab" value="{{active_tab}}"><input type="date" name="date" value="{{selected}}"><button>Explore date</button></form><form action="{{url_for('sync_now')}}" method="post"><button class="ghost">Sync all</button></form></header>
 <div class="app-shell">
 <aside class="sidebar">
   <div class="sidebar-heading"><span>Indexed channels</span><span class="count">{{channels|length}}</span></div>
@@ -10,10 +10,10 @@
   </nav>
   <form action="{{url_for('add_channel')}}" method="post" class="add-channel"><input name="channel" required placeholder="@handle or channel URL"><button>Add channel</button></form>
 </aside>
-<main class="content">
+<main class="content"><nav class="content-tabs"><a class="{{'active' if active_tab=='streams' else ''}}" href="{{url_for('index',date=selected,channel=active_channel,tab='streams')}}">Official streams</a><a class="{{'active' if active_tab=='clips' else ''}}" href="{{url_for('index',date=selected,tab='clips')}}">Community clips</a></nav>
 {% with messages=get_flashed_messages(with_categories=true) %}{% for category,message in messages %}<div class="flash {{category}}">{{message}}</div>{% endfor %}{% endwith %}
-<section class="hero"><div><p class="eyebrow">TODAY IN HOLOLIVE HISTORY</p><h1>{{selected[5:]}} across the years</h1><p>{{total_results}} indexed upload{{'' if total_results==1 else 's'}} found. Choose a future date to leave time for editing.</p></div><div class="quick-dates">{% for d in quick_dates %}<a class="quick-date {{'active' if d.value==selected else ''}}" href="{{url_for('index',date=d.value,channel=active_channel)}}"><strong>{{d.label}}</strong><span>{{d.display}}</span></a>{% endfor %}</div></section>
-{% for day, streamers in grouped.items() %}
+<section class="hero"><div><p class="eyebrow">{{'COMMUNITY CLIPS' if active_tab=='clips' else 'TODAY IN HOLOLIVE HISTORY'}}</p><h1>{{selected[5:]}} across the years</h1><p>{{total_results}} {{'community clips' if active_tab=='clips' else 'indexed uploads'}} found.{% if active_tab=='streams' %} Choose a future date to leave time for editing.{% endif %}</p></div><div class="quick-dates">{% for d in quick_dates %}<a class="quick-date {{'active' if d.value==selected else ''}}" href="{{url_for('index',date=d.value,channel=active_channel,tab=active_tab)}}"><strong>{{d.label}}</strong><span>{{d.display}}</span></a>{% endfor %}</div></section>
+{% if active_tab=='clips' %}<section class="clip-toolbar"><div><strong>Holodex community discovery</strong><span>{% if search_info %}Last searched {{search_info.last_searched[:10]}}{% else %}This date has not been searched yet{% endif %}</span></div>{% if holodex_ready %}<form action="{{url_for('sync_clips')}}" method="post"><input type="hidden" name="date" value="{{selected}}"><button>{{'Refresh clips' if search_info else 'Search clips'}}</button></form>{% else %}<span class="setup-note">Add HOLODEX_API_KEY in Portainer.</span>{% endif %}</section>{% endif %}{% for day, streamers in grouped.items() %}
 <section class="day-section">
   <div class="day-header">
     <div class="year-label">{{day[:4]}}</div>
@@ -21,7 +21,7 @@
     <p>{{streamers|length}} streamer{{'' if streamers|length==1 else 's'}}</p>
   </div>
   <div class="streamer-flow">
-  {% for streamer,videos in streamers.items() %}<section class="streamer-section videos-{{videos|length}}"><div class="streamer-header">{% if videos[0].channel_avatar %}<img src="{{videos[0].channel_avatar}}" alt="">{% endif %}<div><h3>{{streamer}}</h3><span>{{videos|length}} upload{{'' if videos|length==1 else 's'}}</span></div></div><div class="video-sequence">{% for v in videos %}<a class="video-card" href="{{v.url}}" target="_blank" rel="noopener">{% if v.thumbnail %}<div class="thumb"><img src="{{v.thumbnail}}" alt=""><span class="play">▶</span></div>{% endif %}<div class="video-info"><strong>{{v.title}}</strong><span>{{v.published_at[11:16]}} UTC</span></div></a>{% endfor %}</div></section>{% endfor %}
+  {% for streamer,videos in streamers.items() %}<section class="streamer-section videos-{{videos|length}}"><div class="streamer-header">{% if active_tab=='streams' and videos[0].channel_avatar %}<img src="{{videos[0].channel_avatar}}" alt="">{% endif %}<div><h3>{{streamer}}</h3><span>{{videos|length}} upload{{'' if videos|length==1 else 's'}}</span></div></div><div class="video-sequence">{% for v in videos %}<a class="video-card" href="{{v.url}}" target="_blank" rel="noopener">{% if v.thumbnail %}<div class="thumb"><img src="{{v.thumbnail}}" alt=""><span class="play">▶</span></div>{% endif %}<div class="video-info"><strong>{{v.title}}</strong><span>{% if active_tab=='clips' %}{{v.clipper_name}} · {% endif %}{{v.published_at[11:16]}} UTC</span></div></a>{% endfor %}</div></section>{% endfor %}
   </div>
 </section>
 {% else %}<div class="empty"><div class="empty-icon">◷</div><h2>No uploads found</h2><p>Try another date or select All channels from the sidebar.</p></div>{% endfor %}

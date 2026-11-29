@@ -3,7 +3,7 @@ Dockerized YouTube history browser. Deploy with Portainer from GitHub using `doc
 
 ## Version
 
-Current release: **v1.0.6**
+Current release: **v1.1.0**
 
 ### v1.0.4
 - Removed the duplicate year heading.
@@ -19,3 +19,7 @@ Current release: **v1.0.6**
 ### v1.0.6
 - Added a custom Holo History favicon.
 - Added PNG and Apple touch icon variants for broader browser and device support.
+
+### v1.1.0
+- Added Community Clips tab using Holodex.
+- Add `HOLODEX_API_KEY` in Portainer.

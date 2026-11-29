@@ -9,6 +9,8 @@ APP = Flask(__name__)
 APP.secret_key = os.getenv('SECRET_KEY', 'change-me')
 DB_PATH = os.getenv('DB_PATH', '/app/data/history.db')
 API_KEY = os.getenv('YOUTUBE_API_KEY', '')
+HOLODEX_API_KEY = os.getenv('HOLODEX_API_KEY', '')
+HOLODEX_API = 'https://holodex.net/api/v2'
 YT_API = 'https://www.googleapis.com/youtube/v3'
 
 def db():
@@ -21,7 +23,10 @@ def init_db():
         c.executescript('''
         CREATE TABLE IF NOT EXISTS channels(id TEXT PRIMARY KEY,title TEXT NOT NULL,input_value TEXT NOT NULL,thumbnail TEXT,uploads_playlist TEXT NOT NULL,last_synced TEXT);
         CREATE TABLE IF NOT EXISTS videos(id TEXT PRIMARY KEY,channel_id TEXT NOT NULL,title TEXT NOT NULL,published_at TEXT NOT NULL,thumbnail TEXT,url TEXT NOT NULL,FOREIGN KEY(channel_id) REFERENCES channels(id));
-        CREATE INDEX IF NOT EXISTS idx_videos_month_day ON videos(substr(published_at,6,5));''')
+        CREATE INDEX IF NOT EXISTS idx_videos_month_day ON videos(substr(published_at,6,5));
+        CREATE TABLE IF NOT EXISTS community_clips(id TEXT PRIMARY KEY,title TEXT NOT NULL,published_at TEXT NOT NULL,thumbnail TEXT,url TEXT NOT NULL,clipper_name TEXT,talent_name TEXT,language TEXT);
+        CREATE INDEX IF NOT EXISTS idx_clips_month_day ON community_clips(substr(published_at,6,5));
+        CREATE TABLE IF NOT EXISTS clip_searches(month_day TEXT PRIMARY KEY,last_searched TEXT NOT NULL);''')
 
 def api_get(path, **params):
     if not API_KEY: raise RuntimeError('YOUTUBE_API_KEY is not configured')
@@ -64,6 +69,35 @@ def sync_channel(channel_id):
     with db() as c: c.execute('UPDATE channels SET last_synced=? WHERE id=?',(datetime.utcnow().isoformat(timespec='seconds')+'Z',channel_id))
     return count
 
+def sync_community_clips(month_day):
+    if not HOLODEX_API_KEY:
+        raise RuntimeError('HOLODEX_API_KEY is not configured')
+    month, day = map(int, month_day.split('-'))
+    headers = {'X-APIKEY': HOLODEX_API_KEY}
+    total = 0
+    for year in range(2017, datetime.now().year + 1):
+        try: start = datetime(year, month, day)
+        except ValueError: continue
+        end = start + timedelta(days=1); offset = 0
+        while True:
+            params = {'org':'Hololive','type':'clip','from':start.isoformat()+'Z','to':end.isoformat()+'Z','limit':50,'offset':offset,'order':'asc','sort':'available_at','include':'mentions'}
+            r=requests.get(f'{HOLODEX_API}/videos',params=params,headers=headers,timeout=30); r.raise_for_status()
+            payload=r.json(); items=payload.get('items',[]) if isinstance(payload,dict) else payload
+            if not items: break
+            rows=[]
+            for item in items:
+                vid=item.get('id'); published=item.get('available_at') or item.get('published_at'); channel=item.get('channel') or {}; mentions=item.get('mentions') or []
+                if not vid or not published: continue
+                talent=', '.join((m.get('english_name') or m.get('name') or '') for m in mentions if isinstance(m,dict))
+                rows.append((vid,item.get('title') or 'Untitled clip',published,f'https://i.ytimg.com/vi/{vid}/mqdefault.jpg',f'https://www.youtube.com/watch?v={vid}',channel.get('english_name') or channel.get('name') or 'Unknown clipper',talent,item.get('lang') or ''))
+            sql="INSERT INTO community_clips(id,title,published_at,thumbnail,url,clipper_name,talent_name,language) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,published_at=excluded.published_at,thumbnail=excluded.thumbnail,clipper_name=excluded.clipper_name,talent_name=excluded.talent_name,language=excluded.language"
+            with db() as c: c.executemany(sql,rows)
+            total += len(rows)
+            if len(items)<50: break
+            offset += 50
+    with db() as c: c.execute('INSERT INTO clip_searches(month_day,last_searched) VALUES(?,?) ON CONFLICT(month_day) DO UPDATE SET last_searched=excluded.last_searched',(month_day,datetime.utcnow().isoformat(timespec='seconds')+'Z'))
+    return total
+
 def sync_all():
     with APP.app_context():
         with db() as c: ids=[r['id'] for r in c.execute('SELECT id FROM channels')]
@@ -73,25 +107,33 @@ def sync_all():
 
 @APP.route('/')
 def index():
-    selected=request.args.get('date') or datetime.now().strftime('%Y-%m-%d')
-    active_channel=request.args.get('channel','all')
+    selected=request.args.get('date') or datetime.now().strftime('%Y-%m-%d'); active_channel=request.args.get('channel','all'); active_tab=request.args.get('tab','streams')
     try: month_day=datetime.strptime(selected,'%Y-%m-%d').strftime('%m-%d')
     except ValueError: selected=datetime.now().strftime('%Y-%m-%d'); month_day=datetime.now().strftime('%m-%d')
     with db() as c:
         channels=c.execute('SELECT * FROM channels ORDER BY title COLLATE NOCASE').fetchall()
-        sql='''SELECT v.*,c.title AS channel_title,c.thumbnail AS channel_avatar FROM videos v JOIN channels c ON c.id=v.channel_id WHERE substr(v.published_at,6,5)=?'''
-        args=[month_day]
-        if active_channel!='all': sql+=' AND v.channel_id=?'; args.append(active_channel)
-        sql+=' ORDER BY v.published_at DESC,c.title COLLATE NOCASE,v.title'
-        videos=c.execute(sql,args).fetchall()
+        if active_tab=='clips':
+            videos=c.execute('SELECT * FROM community_clips WHERE substr(published_at,6,5)=? ORDER BY published_at DESC,clipper_name COLLATE NOCASE,title',(month_day,)).fetchall(); search_info=c.execute('SELECT last_searched FROM clip_searches WHERE month_day=?',(month_day,)).fetchone()
+        else:
+            sql='SELECT v.*,c.title AS channel_title,c.thumbnail AS channel_avatar FROM videos v JOIN channels c ON c.id=v.channel_id WHERE substr(v.published_at,6,5)=?'; args=[month_day]
+            if active_channel!='all': sql+=' AND v.channel_id=?'; args.append(active_channel)
+            videos=c.execute(sql+' ORDER BY v.published_at DESC,c.title COLLATE NOCASE,v.title',args).fetchall(); search_info=None
     grouped={}
     for video in videos:
-        day=video['published_at'][:10]; streamer=video['channel_title']
-        grouped.setdefault(day,{}).setdefault(streamer,[]).append(video)
+        day=video['published_at'][:10]; streamer=(video['talent_name'] or video['clipper_name'] or 'Community clips') if active_tab=='clips' else video['channel_title']; grouped.setdefault(day,{}).setdefault(streamer,[]).append(video)
     quick_dates=[]; base=datetime.now()
     for n in (0,1,2,3,5,7):
         d=base+timedelta(days=n); quick_dates.append({'value':d.strftime('%Y-%m-%d'),'label':'Today' if n==0 else f'+{n} day'+('' if n==1 else 's'),'display':d.strftime('%b %d')})
-    return render_template('index.html',channels=channels,grouped=grouped,selected=selected,month_day=month_day,quick_dates=quick_dates,active_channel=active_channel,total_results=len(videos))
+    return render_template('index.html',channels=channels,grouped=grouped,selected=selected,month_day=month_day,quick_dates=quick_dates,active_channel=active_channel,total_results=len(videos),active_tab=active_tab,search_info=search_info,holodex_ready=bool(HOLODEX_API_KEY))
+
+@APP.post('/clips/sync')
+def sync_clips():
+    selected=request.form.get('date') or datetime.now().strftime('%Y-%m-%d')
+    try: month_day=datetime.strptime(selected,'%Y-%m-%d').strftime('%m-%d')
+    except ValueError: flash('Invalid date.','error'); return redirect(url_for('index',tab='clips'))
+    try: flash(f'Community clip search completed. {sync_community_clips(month_day)} records processed.','success')
+    except Exception as exc: flash(f'Community clip search failed: {exc}','error')
+    return redirect(url_for('index',date=selected,tab='clips'))
 
 @APP.post('/channels')
 def add_channel():
