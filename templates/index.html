@@ -13,16 +13,19 @@
 <main class="content"><nav class="content-tabs"><a class="{{'active' if active_tab=='streams' else ''}}" href="{{url_for('index',date=selected,channel=active_channel,tab='streams')}}">Official streams</a><a class="{{'active' if active_tab=='clips' else ''}}" href="{{url_for('index',date=selected,tab='clips')}}">Community clips</a></nav>
 {% with messages=get_flashed_messages(with_categories=true) %}{% for category,message in messages %}<div class="flash {{category}}">{{message}}</div>{% endfor %}{% endwith %}
 <section class="hero"><div><p class="eyebrow">{{'COMMUNITY CLIPS' if active_tab=='clips' else 'TODAY IN HOLOLIVE HISTORY'}}</p><h1>{{selected[5:]}} across the years</h1><p>{{total_results}} {{'community clips' if active_tab=='clips' else 'indexed uploads'}} found.{% if active_tab=='streams' %} Choose a future date to leave time for editing.{% endif %}</p></div><div class="quick-dates">{% for d in quick_dates %}<a class="quick-date {{'active' if d.value==selected else ''}}" href="{{url_for('index',date=d.value,channel=active_channel,tab=active_tab)}}"><strong>{{d.label}}</strong><span>{{d.display}}</span></a>{% endfor %}</div></section>
-{% if active_tab=='clips' %}<section class="clip-toolbar"><div><strong>Holodex community discovery</strong><span>{% if search_info %}Last searched {{search_info.last_searched[:10]}}{% else %}This date has not been searched yet{% endif %}</span></div>{% if holodex_ready %}<form action="{{url_for('sync_clips')}}" method="post"><input type="hidden" name="date" value="{{selected}}"><button>{{'Refresh clips' if search_info else 'Search clips'}}</button></form>{% else %}<span class="setup-note">Add HOLODEX_API_KEY in Portainer.</span>{% endif %}</section>{% endif %}{% for day, streamers in grouped.items() %}
-<section class="day-section">
-  <div class="day-header">
-    <div class="year-label">{{day[:4]}}</div>
-    <div class="year-rule"></div>
-    <p>{{streamers|length}} streamer{{'' if streamers|length==1 else 's'}}</p>
-  </div>
-  <div class="streamer-flow">
-  {% for streamer,videos in streamers.items() %}<section class="streamer-section videos-{{videos|length}}"><div class="streamer-header">{% if active_tab=='streams' and videos[0].channel_avatar %}<img src="{{videos[0].channel_avatar}}" alt="">{% endif %}<div><h3>{{streamer}}</h3><span>{{videos|length}} upload{{'' if videos|length==1 else 's'}}</span></div></div><div class="video-sequence">{% for v in videos %}<a class="video-card" href="{{v.url}}" target="_blank" rel="noopener">{% if v.thumbnail %}<div class="thumb"><img src="{{v.thumbnail}}" alt=""><span class="play">▶</span></div>{% endif %}<div class="video-info"><strong>{{v.title}}</strong><span>{% if active_tab=='clips' %}{{v.clipper_name}} · {{'{:,}'.format(v.view_count)}} views · {% endif %}{{v.published_at[11:16]}} UTC</span></div></a>{% endfor %}</div></section>{% endfor %}
-  </div>
-</section>
-{% else %}<div class="empty"><div class="empty-icon">◷</div><h2>No uploads found</h2><p>Try another date or select All channels from the sidebar.</p></div>{% endfor %}
+{% if active_tab=='clips' %}<section class="clip-toolbar"><div><strong>Holodex community discovery</strong><span>{% if search_info %}Last searched {{search_info.last_searched[:10]}}{% else %}This date has not been searched yet{% endif %}</span></div>{% if holodex_ready %}<form action="{{url_for('sync_clips')}}" method="post"><input type="hidden" name="date" value="{{selected}}"><button>{{'Refresh clips' if search_info else 'Search clips'}}</button></form>{% else %}<span class="setup-note">Add HOLODEX_API_KEY in Portainer.</span>{% endif %}</section>{% endif %}{% if active_tab=='clips' %}
+  {% for year,clips in clip_years.items() %}
+  <section class="day-section clip-year-section">
+    <div class="day-header"><div class="year-label">{{year}}</div><div class="year-rule"></div><p>Top {{clips|length}} by views</p></div>
+    <div class="clip-grid">
+      {% for v in clips %}<a class="video-card clip-card" href="{{v.url}}" target="_blank" rel="noopener">
+        {% if v.thumbnail %}<div class="thumb"><img src="{{v.thumbnail}}" alt=""><span class="play">▶</span><span class="rank">#{{loop.index}}</span></div>{% endif %}
+        <div class="video-info"><strong>{{v.title}}</strong><span class="talent-line">{{v.talent_name or 'Hololive'}}</span><span>{{v.clipper_name}} · {{'{:,}'.format(v.view_count)}} views</span></div>
+      </a>{% endfor %}
+    </div>
+  </section>
+  {% else %}<div class="empty"><div class="empty-icon">◷</div><h2>No community clips found</h2><p>{% if not search_info %}Use Search clips to query this date across past years.{% else %}Try another date or refresh this search.{% endif %}</p></div>{% endfor %}
+{% else %}
+  {% for day,streamers in grouped.items() %}<section class="day-section"><div class="day-header"><div class="year-label">{{day[:4]}}</div><div class="year-rule"></div><p>{{streamers|length}} streamer{{'' if streamers|length==1 else 's'}}</p></div><div class="streamer-flow">{% for streamer,videos in streamers.items() %}<section class="streamer-section videos-{{videos|length}}"><div class="streamer-header">{% if videos[0].channel_avatar %}<img src="{{videos[0].channel_avatar}}" alt="">{% endif %}<div><h3>{{streamer}}</h3><span>{{videos|length}} upload{{'' if videos|length==1 else 's'}}</span></div></div><div class="video-sequence">{% for v in videos %}<a class="video-card" href="{{v.url}}" target="_blank" rel="noopener">{% if v.thumbnail %}<div class="thumb"><img src="{{v.thumbnail}}" alt=""><span class="play">▶</span></div>{% endif %}<div class="video-info"><strong>{{v.title}}</strong><span>{{v.published_at[11:16]}} UTC</span></div></a>{% endfor %}</div></section>{% endfor %}</div></section>{% else %}<div class="empty"><div class="empty-icon">◷</div><h2>No uploads found</h2><p>Try another date or select All channels from the sidebar.</p></div>{% endfor %}
+{% endif %}
 </main></div></body></html>

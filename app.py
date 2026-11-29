@@ -142,17 +142,20 @@ def index():
     grouped={}
     for video in videos:
         day=video['published_at'][:10]; streamer=(video['talent_name'] or video['clipper_name'] or 'Community clips') if active_tab=='clips' else video['channel_title']; grouped.setdefault(day,{}).setdefault(streamer,[]).append(video)
+    clip_years = {}
     if active_tab == 'clips':
-        for streamers in grouped.values():
-            for streamer, clips in list(streamers.items()):
-                streamers[streamer] = sorted(clips, key=lambda clip: (clip['view_count'], clip['published_at']), reverse=True)[:3]
-        total_results = sum(len(clips) for streamers in grouped.values() for clips in streamers.values())
+        for video in videos:
+            year = video['published_at'][:4]
+            clip_years.setdefault(year, []).append(video)
+        for year, clips in list(clip_years.items()):
+            clip_years[year] = sorted(clips, key=lambda clip: (clip['view_count'], clip['published_at']), reverse=True)[:20]
+        total_results = sum(len(clips) for clips in clip_years.values())
     else:
         total_results = len(videos)
     quick_dates=[]; base=datetime.now()
     for n in (0,1,2,3,5,7):
         d=base+timedelta(days=n); quick_dates.append({'value':d.strftime('%Y-%m-%d'),'label':'Today' if n==0 else f'+{n} day'+('' if n==1 else 's'),'display':d.strftime('%b %d')})
-    return render_template('index.html',channels=channels,grouped=grouped,selected=selected,month_day=month_day,quick_dates=quick_dates,active_channel=active_channel,total_results=total_results,active_tab=active_tab,search_info=search_info,holodex_ready=bool(HOLODEX_API_KEY))
+    return render_template('index.html',channels=channels,grouped=grouped,selected=selected,month_day=month_day,quick_dates=quick_dates,active_channel=active_channel,total_results=total_results,active_tab=active_tab,search_info=search_info,holodex_ready=bool(HOLODEX_API_KEY),clip_years=clip_years)
 
 @APP.post('/clips/sync')
 def sync_clips():
