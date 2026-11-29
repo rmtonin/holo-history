@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Today in YouTube History</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header><div><h1>Today in YouTube History</h1><p>Find uploads from the same month and day across every past year.</p></div></header>
+<main>
+  {% with messages = get_flashed_messages(with_categories=true) %}{% for category,message in messages %}<div class="flash {{category}}">{{message}}</div>{% endfor %}{% endwith %}
+  <section class="panel controls">
+    <form action="{{url_for('add_channel')}}" method="post" class="row">
+      <input name="channel" required placeholder="@handle, channel ID, or YouTube channel URL">
+      <button>Add and index channel</button>
+    </form>
+    <div class="date-planner">
+      <form method="get" class="row">
+        <label><strong>Choose the date you plan to publish</strong><input type="date" name="date" value="{{selected}}"></label>
+        <button>Find historical streams</button>
+      </form>
+      <p class="hint">Pick a future date so you have time to review and edit the clips. The year is ignored when matching uploads.</p>
+      <div class="quick-dates">
+        {% for d in quick_dates %}
+          <a class="quick-date {{'active' if d.value == selected else ''}}" href="{{url_for('index', date=d.value)}}">{{d.label}} <small>{{d.display}}</small></a>
+        {% endfor %}
+      </div>
+    </div>
+    <form action="{{url_for('sync_now')}}" method="post"><button class="secondary">Sync all now</button></form>
+  </section>
+
+  <section class="panel">
+    <h2>Channels ({{channels|length}})</h2>
+    <div class="channels">
+    {% for c in channels %}
+      <div class="channel">{% if c.thumbnail %}<img src="{{c.thumbnail}}" alt="">{% endif %}<div><strong>{{c.title}}</strong><small>Last synced: {{c.last_synced or 'Never'}}</small></div><form action="{{url_for('delete_channel',channel_id=c.id)}}" method="post"><button class="danger">Remove</button></form></div>
+    {% else %}<p>No channels yet. Add one above.</p>{% endfor %}
+    </div>
+  </section>
+
+  <section>
+    <h2>Historical uploads for {{selected[5:]}} <span class="target-date">planned for {{selected}}</span></h2>
+    {% for year, videos in grouped.items() %}
+      <h3>{{year}} <span>{{videos|length}} video{{'' if videos|length == 1 else 's'}}</span></h3>
+      <div class="grid">
+      {% for v in videos %}<a class="card" href="{{v.url}}" target="_blank" rel="noopener">
+        {% if v.thumbnail %}<img src="{{v.thumbnail}}" alt="">{% endif %}
+        <div><small>{{v.channel_title}} · {{v.published_at[:10]}}</small><strong>{{v.title}}</strong></div>
+      </a>{% endfor %}
+      </div>
+    {% else %}<div class="empty">No indexed uploads were found for this month and day.</div>{% endfor %}
+  </section>
+</main>
+</body></html>
