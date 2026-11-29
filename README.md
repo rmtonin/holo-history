@@ -3,4 +3,9 @@ Dockerized YouTube history browser. Deploy with Portainer from GitHub using `doc
 
 ## Version
 
-Current release: **v1.0.3**
+Current release: **v1.0.4**
+
+### v1.0.4
+- Removed the duplicate year heading.
+- Added compact horizontal video sequences with vertical dividers.
+- Refined styling, spacing, navigation states, and subtle visual accents.
