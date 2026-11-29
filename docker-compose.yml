@@ -1,0 +1,21 @@
+services:
+  history:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hololive-history
+    ports:
+      - "5000:5000"
+    environment:
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY}
+      SECRET_KEY: ${SECRET_KEY}
+      TZ: ${TZ:-America/Sao_Paulo}
+      SYNC_HOUR: ${SYNC_HOUR:-4}
+      ENABLE_SCHEDULER: "true"
+      DB_PATH: /app/data/history.db
+    volumes:
+      - hololive_history_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  hololive_history_data:
