@@ -27,6 +27,9 @@ def init_db():
         CREATE TABLE IF NOT EXISTS community_clips(id TEXT PRIMARY KEY,title TEXT NOT NULL,published_at TEXT NOT NULL,thumbnail TEXT,url TEXT NOT NULL,clipper_name TEXT,talent_name TEXT,language TEXT);
         CREATE INDEX IF NOT EXISTS idx_clips_month_day ON community_clips(substr(published_at,6,5));
         CREATE TABLE IF NOT EXISTS clip_searches(month_day TEXT PRIMARY KEY,last_searched TEXT NOT NULL);''')
+        columns = {row['name'] for row in c.execute('PRAGMA table_info(community_clips)')}
+        if 'view_count' not in columns:
+            c.execute('ALTER TABLE community_clips ADD COLUMN view_count INTEGER NOT NULL DEFAULT 0')
 
 def api_get(path, **params):
     if not API_KEY: raise RuntimeError('YOUTUBE_API_KEY is not configured')
@@ -69,12 +72,25 @@ def sync_channel(channel_id):
     with db() as c: c.execute('UPDATE channels SET last_synced=? WHERE id=?',(datetime.utcnow().isoformat(timespec='seconds')+'Z',channel_id))
     return count
 
+def youtube_view_counts(video_ids):
+    counts = {}
+    if not API_KEY:
+        return counts
+    for start in range(0, len(video_ids), 50):
+        batch = video_ids[start:start + 50]
+        if not batch: continue
+        data = api_get('videos', part='statistics', id=','.join(batch), maxResults=50)
+        for item in data.get('items', []):
+            counts[item['id']] = int(item.get('statistics', {}).get('viewCount', 0))
+    return counts
+
 def sync_community_clips(month_day):
     if not HOLODEX_API_KEY:
         raise RuntimeError('HOLODEX_API_KEY is not configured')
     month, day = map(int, month_day.split('-'))
     headers = {'X-APIKEY': HOLODEX_API_KEY}
     total = 0
+    discovered_ids = []
     for year in range(2017, datetime.now().year + 1):
         try: start = datetime(year, month, day)
         except ValueError: continue
@@ -93,8 +109,13 @@ def sync_community_clips(month_day):
             sql="INSERT INTO community_clips(id,title,published_at,thumbnail,url,clipper_name,talent_name,language) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,published_at=excluded.published_at,thumbnail=excluded.thumbnail,clipper_name=excluded.clipper_name,talent_name=excluded.talent_name,language=excluded.language"
             with db() as c: c.executemany(sql,rows)
             total += len(rows)
+            discovered_ids.extend(row[0] for row in rows)
             if len(items)<50: break
             offset += 50
+    counts = youtube_view_counts(list(dict.fromkeys(discovered_ids)))
+    if counts:
+        with db() as c:
+            c.executemany('UPDATE community_clips SET view_count=? WHERE id=?', [(count, vid) for vid, count in counts.items()])
     with db() as c: c.execute('INSERT INTO clip_searches(month_day,last_searched) VALUES(?,?) ON CONFLICT(month_day) DO UPDATE SET last_searched=excluded.last_searched',(month_day,datetime.utcnow().isoformat(timespec='seconds')+'Z'))
     return total
 
@@ -121,10 +142,17 @@ def index():
     grouped={}
     for video in videos:
         day=video['published_at'][:10]; streamer=(video['talent_name'] or video['clipper_name'] or 'Community clips') if active_tab=='clips' else video['channel_title']; grouped.setdefault(day,{}).setdefault(streamer,[]).append(video)
+    if active_tab == 'clips':
+        for streamers in grouped.values():
+            for streamer, clips in list(streamers.items()):
+                streamers[streamer] = sorted(clips, key=lambda clip: (clip['view_count'], clip['published_at']), reverse=True)[:3]
+        total_results = sum(len(clips) for streamers in grouped.values() for clips in streamers.values())
+    else:
+        total_results = len(videos)
     quick_dates=[]; base=datetime.now()
     for n in (0,1,2,3,5,7):
         d=base+timedelta(days=n); quick_dates.append({'value':d.strftime('%Y-%m-%d'),'label':'Today' if n==0 else f'+{n} day'+('' if n==1 else 's'),'display':d.strftime('%b %d')})
-    return render_template('index.html',channels=channels,grouped=grouped,selected=selected,month_day=month_day,quick_dates=quick_dates,active_channel=active_channel,total_results=len(videos),active_tab=active_tab,search_info=search_info,holodex_ready=bool(HOLODEX_API_KEY))
+    return render_template('index.html',channels=channels,grouped=grouped,selected=selected,month_day=month_day,quick_dates=quick_dates,active_channel=active_channel,total_results=total_results,active_tab=active_tab,search_info=search_info,holodex_ready=bool(HOLODEX_API_KEY))
 
 @APP.post('/clips/sync')
 def sync_clips():

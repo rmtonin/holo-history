@@ -3,7 +3,7 @@ Dockerized YouTube history browser. Deploy with Portainer from GitHub using `doc
 
 ## Version
 
-Current release: **v1.1.0**
+Current release: **v1.1.1**
 
 ### v1.0.4
 - Removed the duplicate year heading.
@@ -23,3 +23,8 @@ Current release: **v1.1.0**
 ### v1.1.0
 - Added Community Clips tab using Holodex.
 - Add `HOLODEX_API_KEY` in Portainer.
+
+### v1.1.1
+- Fetches current YouTube view counts for discovered community clips.
+- Shows only the top three clips by view count for each talent/streamer in each year.
+- Displays the cached view count beneath every community clip.
