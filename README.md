@@ -3,9 +3,15 @@ Dockerized YouTube history browser. Deploy with Portainer from GitHub using `doc
 
 ## Version
 
-Current release: **v1.0.4**
+Current release: **v1.0.5**
 
 ### v1.0.4
 - Removed the duplicate year heading.
 - Added compact horizontal video sequences with vertical dividers.
 - Refined styling, spacing, navigation states, and subtle visual accents.
+
+### v1.0.5
+- Streamer groups now flow left-to-right and wrap to the next line.
+- Removed horizontal scrolling.
+- Each streamer stays visually attached to up to three video results.
+- Compact dividers separate adjacent streamer and video groups.

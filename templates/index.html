@@ -20,7 +20,9 @@
     <div class="year-rule"></div>
     <p>{{streamers|length}} streamer{{'' if streamers|length==1 else 's'}}</p>
   </div>
-  {% for streamer,videos in streamers.items() %}<section class="streamer-section"><div class="streamer-header">{% if videos[0].channel_avatar %}<img src="{{videos[0].channel_avatar}}" alt="">{% endif %}<div><h3>{{streamer}}</h3><span>{{videos|length}} upload{{'' if videos|length==1 else 's'}}</span></div></div><div class="video-sequence">{% for v in videos %}<a class="video-card" href="{{v.url}}" target="_blank" rel="noopener">{% if v.thumbnail %}<div class="thumb"><img src="{{v.thumbnail}}" alt=""><span class="play">▶</span></div>{% endif %}<div class="video-info"><strong>{{v.title}}</strong><span>{{v.published_at[11:16]}} UTC</span></div></a>{% endfor %}</div></section>{% endfor %}
+  <div class="streamer-flow">
+  {% for streamer,videos in streamers.items() %}<section class="streamer-section videos-{{videos|length}}"><div class="streamer-header">{% if videos[0].channel_avatar %}<img src="{{videos[0].channel_avatar}}" alt="">{% endif %}<div><h3>{{streamer}}</h3><span>{{videos|length}} upload{{'' if videos|length==1 else 's'}}</span></div></div><div class="video-sequence">{% for v in videos %}<a class="video-card" href="{{v.url}}" target="_blank" rel="noopener">{% if v.thumbnail %}<div class="thumb"><img src="{{v.thumbnail}}" alt=""><span class="play">▶</span></div>{% endif %}<div class="video-info"><strong>{{v.title}}</strong><span>{{v.published_at[11:16]}} UTC</span></div></a>{% endfor %}</div></section>{% endfor %}
+  </div>
 </section>
 {% else %}<div class="empty"><div class="empty-icon">◷</div><h2>No uploads found</h2><p>Try another date or select All channels from the sidebar.</p></div>{% endfor %}
 </main></div></body></html>
