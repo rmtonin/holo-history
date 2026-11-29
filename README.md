@@ -3,7 +3,7 @@ Dockerized YouTube history browser. Deploy with Portainer from GitHub using `doc
 
 ## Version
 
-Current release: **v1.0.5**
+Current release: **v1.0.6**
 
 ### v1.0.4
 - Removed the duplicate year heading.
@@ -15,3 +15,7 @@ Current release: **v1.0.5**
 - Removed horizontal scrolling.
 - Each streamer stays visually attached to up to three video results.
 - Compact dividers separate adjacent streamer and video groups.
+
+### v1.0.6
+- Added a custom Holo History favicon.
+- Added PNG and Apple touch icon variants for broader browser and device support.
